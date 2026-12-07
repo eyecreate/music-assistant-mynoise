@@ -7,7 +7,11 @@
     },
     "patron_email": {
       "label": "Patron email",
-      "description": "Email address associated with your myNoise donation. Required: myNoise grants access to its machines (free ones included) only to donors, so setup verifies this address with myNoise before the provider is created. It must match the email of your donation."
+      "description": "Email address associated with your myNoise donation. Required: myNoise grants access to its machines (free ones included) only to donors, so setup verifies this address (and your account password, if the account has one) with myNoise before the provider is created. It must match the email of your donation."
+    },
+    "patron_password": {
+      "label": "Patron password",
+      "description": "Optional: a myNoise account can have a password next to its email address. Enter it when your account has one: an account with a password is not accepted without it. The password is never shown again; leaving this empty while setting up again keeps the password on file."
     },
     "master_gain_db": {
       "label": "Master gain (dB)",

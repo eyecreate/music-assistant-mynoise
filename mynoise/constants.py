@@ -10,15 +10,17 @@ WEBSITE_URL: Final[str] = "https://mynoise.net"
 CDN_URL: Final[str] = "https://mynoise.world"
 # the index page listing all (public) noise machines, grouped by category
 INDEX_URL: Final[str] = f"{WEBSITE_URL}/noiseMachines.php"
-# where the patron (privileged access) login form posts the email to; a
-# successful login redirects to AUTH_OK_PATH and sets a session cookie, which
-# unlocks the patron-only generator pages (the CDN itself is public)
+# where the patron (privileged access) login form posts the email (and the
+# account's optional password) to; a successful login redirects to AUTH_OK_PATH
+# and sets a session cookie, which unlocks the patron-only generator pages (the
+# CDN itself is public)
 AUTH_URL: Final[str] = f"{WEBSITE_URL}/authentication_script.php"
 AUTH_OK_PATH: Final[str] = "/authentication_OK.php"
 
 # config entry keys
 CONF_REFRESH_CATALOG: Final[str] = "refresh_catalog"
 CONF_PATRON_EMAIL: Final[str] = "patron_email"
+CONF_PATRON_PASSWORD: Final[str] = "patron_password"  # noqa: S105 - a config key, not a secret
 CONF_MASTER_GAIN_DB: Final[str] = "master_gain_db"
 CONF_USE_VARIANT_B: Final[str] = "use_variant_b"
 

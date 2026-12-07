@@ -20,26 +20,28 @@ the fly by ffmpeg, so a machine plays forever, just like in the browser.
 ## Requirements
 
 myNoise grants access to its machines — the free ones included — to donors, validated by the
-email address of a donation (no password). **This provider requires that access**: setup asks
-for the email address of your myNoise donation and verifies it with myNoise before the
-provider is created, and no machine is offered until myNoise has accepted it.
+email address of a donation (plus the account's password, when the account has one). **This
+provider requires that access**: setup asks for the email address of your myNoise donation (and
+its password, if the account has one) and verifies them with myNoise before the provider is
+created, and no machine is offered until myNoise has accepted them.
 
 Please [support myNoise and donate](https://mynoise.net/donate.php) if you have not already.
 
 ## Setting it up
 
 1. In Music Assistant, open **Settings > Music sources** and add **myNoise**.
-2. Enter the email address of your myNoise donation. Setup only finishes once myNoise accepts
-  it; a rejected address simply asks again.
+2. Enter the email address of your myNoise donation, plus the account password if the account
+  has one. Setup only finishes once myNoise accepts the credentials; rejected ones simply ask
+  again.
 
 ### Options
 
 | Setting | What it does |
 |---|---|
-| Patron email | The donation email myNoise accepted; changing it retries the verification. |
+| Patron email | The donation email myNoise accepted, shown here for reference. Re-running the provider setup changes it (and the optional account password) and retries the verification. |
 | Master gain (dB) | Extra gain applied to the final mix of every machine (start with -6 if machines play too loud). |
 | Use alternate sample takes | myNoise ships two takes of every layer and the website picks one at random; enable to always use the B-variant. |
-| Refresh machine catalog | Re-download the list of machines from mynoise.net (normally refreshed every 30 days); also retries the patron login, so a corrected email takes effect here. |
+| Refresh machine catalog | Re-download the list of machines from mynoise.net (normally refreshed every 30 days); also retries the patron login, so corrected credentials take effect here. |
 
 ## How it works
 

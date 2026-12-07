@@ -212,21 +212,27 @@ class Catalog:
         self.machines = machines
 
 
-async def patron_login(mass: MusicAssistant, email: str) -> bool:
+async def patron_login(mass: MusicAssistant, email: str, password: str = "") -> bool:
     """
-    Authenticate as a myNoise patron (donor) with the email from the settings.
+    Authenticate as a myNoise patron (donor) with the credentials from the settings.
 
-    The site's login form only posts an email address (no password) and answers
-    with a 302 to authentication_OK.php (accepted) or authentication_KO.php
-    (rejected). The redirect is deliberately *not* followed: the OK page itself
-    redirects onward to /404.php, so the Location header is the only reliable
-    outcome marker. The session cookie from the response is picked up by the
-    shared http session's cookie jar and replayed on the patron-gated generator
-    pages. Returns True when the email was accepted.
+    The site's login form posts the email address and the account's password: a
+    myNoise account may optionally have a password, and one that has is only
+    accepted with it (accounts without one log in on the email alone). The form
+    answers with a 302 to authentication_OK.php (accepted) or
+    authentication_KO.php (rejected). The redirect is deliberately *not* followed:
+    the OK page itself redirects onward to /404.php, so the Location header is the
+    only reliable outcome marker. The session cookie from the response is picked
+    up by the shared http session's cookie jar and replayed on the patron-gated
+    generator pages. Returns True when the credentials were accepted.
+
+    :param mass: The MusicAssistant instance whose shared http session is used.
+    :param email: The email address of the myNoise donation.
+    :param password: The account password; empty for accounts without one.
     """
     async with mass.http_session.post(
         AUTH_URL,
-        data={"email": email, "pwd": ""},
+        data={"email": email, "pwd": password},
         allow_redirects=False,
     ) as response:
         location = response.headers.get("Location", "")

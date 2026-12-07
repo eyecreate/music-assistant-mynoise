@@ -15,9 +15,10 @@ playback (so the endless ffmpeg loop replays local data instead of re-fetching
 from the CDN on every pass) and deleted again when playback stops.
 
 myNoise grants lifetime privileged access to donors, validated by posting the
-donor email address (no password). This provider requires that access: the
-setup flow collects the email address of a myNoise donation, verifies it with
-myNoise, and no machine (patron-only or free) is offered until it is accepted.
+donor email address (and the account password, when the account has one). This
+provider requires that access: the setup flow collects the email (and optional
+password) of a myNoise donation, verifies them with myNoise, and no machine
+(patron-only or free) is offered until they are accepted.
 
 No official API exists, so the catalog is scraped from the public index page
 (with a bundled fallback) and each machine's layer files are parsed from the
@@ -79,6 +80,7 @@ from .constants import (
     AUDIO_EXTENSION,
     CONF_MASTER_GAIN_DB,
     CONF_PATRON_EMAIL,
+    CONF_PATRON_PASSWORD,
     CONF_REFRESH_CATALOG,
     CONF_USE_VARIANT_B,
     WEBSITE_URL,
@@ -129,6 +131,15 @@ class MyNoiseProvider(MusicProvider):
         """Return the (options) config entries for this provider instance."""
         return (
             ConfigEntry(
+                key=CONF_PATRON_EMAIL,
+                type=ConfigEntryType.STRING,
+                # shown for reference only: the setup flow is the only writer of the
+                # credentials and re-verifies them with myNoise when they change
+                default_value=str(self.get_setup_value(CONF_PATRON_EMAIL, "") or ""),
+                required=False,
+                read_only=True,
+            ),
+            ConfigEntry(
                 key=CONF_REFRESH_CATALOG,
                 type=ConfigEntryType.ACTION,
                 required=False,
@@ -155,7 +166,7 @@ class MyNoiseProvider(MusicProvider):
         if action != CONF_REFRESH_CATALOG:
             await super().handle_config_action(action)
             return
-        # retry the patron login too, so a corrected email takes effect here
+        # retry the patron login too, so corrected credentials take effect here
         # (and a rejected one surfaces as an error on the options page)
         self._patron_logged_in = None
         await self._require_patron()
@@ -343,22 +354,25 @@ class MyNoiseProvider(MusicProvider):
 
     async def _require_patron(self) -> None:
         """
-        Raise unless the configured patron email has been accepted by myNoise.
+        Raise unless the configured patron credentials have been accepted by myNoise.
 
         myNoise content is licensed "FOR PERSONAL USE ONLY" to its donors, so
         nothing (free machines included) is offered before the patron login
-        succeeded. A rejected email is cached until the refresh action retries
-        it; a transient failure is not cached and is retried on the next call.
+        succeeded. An account that has a password is only accepted with it. A
+        rejected login is cached until the refresh action retries it; a transient
+        failure is not cached and is retried on the next call.
         """
         email = str(self.get_setup_value(CONF_PATRON_EMAIL, "") or "").strip()
+        password = str(self.get_setup_value(CONF_PATRON_PASSWORD, "") or "").strip()
         if not email:
             raise AuthenticationRequired(
                 "myNoise requires the email address of your donation "
-                "(re-run the provider setup and enter the 'Patron email')"
+                "(re-run the provider setup and enter the 'Patron email', "
+                "and the 'Patron password' if your account has one)"
             )
         if self._patron_logged_in is None:
             try:
-                self._patron_logged_in = await patron_login(self.mass, email)
+                self._patron_logged_in = await patron_login(self.mass, email, password)
             except Exception as err:
                 # a transient failure (network hiccup) is not an answer from
                 # myNoise: do not latch it, retry on the next call
@@ -368,13 +382,15 @@ class MyNoiseProvider(MusicProvider):
                 ) from err
             if not self._patron_logged_in:
                 self.logger.warning(
-                    "myNoise rejected the configured patron email (the email must "
-                    "match the one of your donation)"
+                    "myNoise rejected the configured patron credentials (the email must "
+                    "match the one of your donation, and the password - if one is "
+                    "configured - the one of your account)"
                 )
         if not self._patron_logged_in:
             raise AuthenticationFailed(
-                "myNoise rejected the configured patron email: the machines require "
-                "a myNoise donation and the email must match the one of your donation"
+                "myNoise rejected the configured patron credentials: the machines require "
+                "a myNoise donation, so the email must match the one of your donation and "
+                "the password the one your account has (when it has one)"
             )
 
     async def _stage_layer(
