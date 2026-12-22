@@ -50,6 +50,7 @@ from music_assistant_models.enums import (
     StreamType,
 )
 from music_assistant_models.errors import (
+    AudioError,
     AuthenticationFailed,
     AuthenticationRequired,
     MediaNotFoundError,
@@ -67,6 +68,7 @@ from music_assistant_models.media_items import (
 from music_assistant_models.streamdetails import StreamDetails
 from music_assistant_models.unique_list import UniqueList
 
+from music_assistant.helpers.process import check_output
 from music_assistant.models.music_provider import MusicProvider
 
 from .catalog import (
@@ -85,7 +87,7 @@ from .constants import (
     CONF_USE_VARIANT_B,
     WEBSITE_URL,
 )
-from .streaming import pcm_output_format, resolve_layer_gains, stream_machine
+from .streaming import pcm_output_format, resolve_layer_gains, schedule_period, stream_machine
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Sequence
@@ -102,6 +104,39 @@ SUPPORTED_FEATURES = {
 }
 
 BROWSE_ROOT = "mynoise://root"
+
+
+async def _probe_duration(path: str) -> float:
+    """Return the duration in seconds of an audio file, measured by ffprobe."""
+    code, output = await check_output(
+        "ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path
+    )
+    if code != 0:
+        msg = f"ffprobe failed on {path}: {output.decode(errors='replace').strip()}"
+        raise AudioError(msg)
+    return float(output.decode().strip())
+
+
+async def _pad_take(path: str, period: float) -> str:
+    """Return a FLAC copy of the take padded with silence to the given period."""
+    padded = f"{path}.padded.flac"
+    code, output = await check_output(
+        "ffmpeg",
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        path,
+        "-af",
+        f"apad=whole_dur={period}",
+        "-c:a",
+        "flac",
+        padded,
+    )
+    if code != 0:
+        msg = f"ffmpeg could not pad {path}: {output.decode(errors='replace').strip()}"
+        raise AudioError(msg)
+    return padded
 
 
 def _write_layer_to_file(path: str, data: bytes) -> None:
@@ -295,7 +330,8 @@ class MyNoiseProvider(MusicProvider):
                 # both file variants travel to the streamer, which stages the
                 # selected one as a local file for the life of the playback
                 "layers": [
-                    {"url_a": layer.url_a, "url_b": layer.url_b} for layer in machine.layers
+                    {"url_a": layer.url_a, "url_b": layer.url_b, "stretch": layer.stretch}
+                    for layer in machine.layers
                 ],
                 "gains": layer_gains,
                 "master_gain_db": master_gain_db,
@@ -309,7 +345,11 @@ class MyNoiseProvider(MusicProvider):
         """Yield the endless looped+mixed audio for the machine."""
         data = streamdetails.data or {}
         layers = [
-            MachineLayer(url_a=str(layer["url_a"]), url_b=str(layer["url_b"]))
+            MachineLayer(
+                url_a=str(layer["url_a"]),
+                url_b=str(layer["url_b"]),
+                stretch=float(layer.get("stretch", 0.0)),
+            )
             for layer in data.get("layers", [])
         ]
         gains = [float(gain) for gain in data.get("gains", [])]
@@ -329,10 +369,16 @@ class MyNoiseProvider(MusicProvider):
             tempfile.mkdtemp, prefix="mynoise-", dir=self.mass.runtime_path
         )
         try:
-            machine.layers = [
-                await self._stage_layer(layer, gain, staging_dir, use_variant_b=use_variant_b)
-                for layer, gain in zip(layers, gains, strict=True)
-            ]
+            # all layers at once: one after another, a machine waited for 20
+            # downloads and 20 ffmpeg runs before its first sound
+            machine.layers = list(
+                await asyncio.gather(
+                    *(
+                        self._stage_layer(layer, gain, staging_dir, use_variant_b=use_variant_b)
+                        for layer, gain in zip(layers, gains, strict=True)
+                    )
+                )
+            )
             async for chunk in stream_machine(
                 machine,
                 gains,
@@ -401,11 +447,64 @@ class MyNoiseProvider(MusicProvider):
         *,
         use_variant_b: bool,
     ) -> MachineLayer:
-        """Return the layer with its selected source downloaded into the staging dir."""
-        url = layer.url_b if use_variant_b else layer.url_a
+        """Return the layer with its source(s) downloaded into the staging dir."""
         if gain <= 0:
             # muted layers are skipped by the mixer, so no need to download them
             return layer
+        if layer.stretch > 0 and (staged := await self._stage_scheduled_layer(layer, staging_dir)):
+            return staged
+        url = layer.url_b if use_variant_b else layer.url_a
+        path = await self._download_take(url, staging_dir)
+        if path is None:
+            return layer
+        # both variants point at the staged file: the A/B choice is already made
+        return MachineLayer(url_a=path, url_b=path, default_level=layer.default_level)
+
+    async def _stage_scheduled_layer(
+        self, layer: MachineLayer, staging_dir: str
+    ) -> MachineLayer | None:
+        """
+        Stage both takes of a scheduled layer, each padded to one period.
+
+        The website restarts each take every stretch x its length and starts the
+        B take half a period after A. Each take fades in and out, so a single take
+        looped back to back swells and dies once per loop. Returns None when a
+        take can't be staged; the caller then loops a single take.
+
+        :param layer: The layer to stage, with its CFG stretch.
+        :param staging_dir: The private temp dir of this playback.
+        """
+        takes = await asyncio.gather(
+            self._download_take(layer.url_a, staging_dir),
+            self._download_take(layer.url_b, staging_dir),
+        )
+        staged = [take for take in takes if take is not None]
+        if len(staged) != 2:
+            self.logger.warning(
+                "Could not stage both takes of myNoise layer %s, looping one take", layer.url_a
+            )
+            return None
+        try:
+            durations = await asyncio.gather(*(_probe_duration(take) for take in staged))
+            period = schedule_period(durations[0], durations[1], layer.stretch)
+            padded = await asyncio.gather(*(_pad_take(take, period) for take in staged))
+        except OSError, ValueError, AudioError:
+            self.logger.warning(
+                "Could not pad the takes of myNoise layer %s, looping one take",
+                layer.url_a,
+                exc_info=True,
+            )
+            return None
+        return MachineLayer(
+            url_a=padded[0],
+            url_b=padded[1],
+            default_level=layer.default_level,
+            stretch=layer.stretch,
+            period=period,
+        )
+
+    async def _download_take(self, url: str, staging_dir: str) -> str | None:
+        """Download one take into the staging dir; None (logged) when it fails."""
         # not for security: just a stable, short filename for the staged copy
         digest = hashlib.sha1(url.encode(), usedforsecurity=False).hexdigest()[:16]
         ext = PurePath(urlparse(url).path).suffix or AUDIO_EXTENSION
@@ -419,9 +518,8 @@ class MyNoiseProvider(MusicProvider):
             self.logger.warning(
                 "Failed to download myNoise layer %s, streaming it remotely instead", url
             )
-            return layer
-        # both variants point at the staged file: the A/B choice is already made
-        return MachineLayer(url_a=path, url_b=path, default_level=layer.default_level)
+            return None
+        return path
 
     def _radio_from_machine(self, machine: Machine) -> Radio:
         """Build a Radio media item for the given machine."""

@@ -19,7 +19,7 @@
     },
     "use_variant_b": {
       "label": "Use alternate sample takes",
-      "description": "myNoise ships two takes of every layer; the website picks one at random. Enable to always use the B-variant."
+      "description": "Most layers play both of their takes, overlapped as on the website. A few layers are a single seamless loop with two takes to choose from; enable to loop their B take."
     }
   }
 }

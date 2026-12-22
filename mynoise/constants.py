@@ -26,7 +26,8 @@ CONF_USE_VARIANT_B: Final[str] = "use_variant_b"
 
 # cache categories
 CACHE_CATEGORY_CATALOG: Final[int] = 1
-CACHE_CATEGORY_MACHINE: Final[int] = 2
+# 3: machine layers carry the CFG stretch (cached layers from 2 lack it)
+CACHE_CATEGORY_MACHINE: Final[int] = 3
 
 # catalog refresh interval (30 days)
 CATALOG_REFRESH_INTERVAL: Final[int] = 3600 * 24 * 30

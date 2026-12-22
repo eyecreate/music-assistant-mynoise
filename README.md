@@ -3,10 +3,13 @@
 A community [Music Assistant](https://music-assistant.io) provider that streams the noise
 machines of [myNoise](https://mynoise.net) as endless, looping soundscapes.
 
-myNoise machines are interactive soundscapes built from a set of short, seamlessly loopable
-audio samples, one per frequency band, mixed by the website. This provider recreates that
-model server-side: the layer files are fetched from the myNoise CDN and looped and mixed on
-the fly by ffmpeg, so a machine plays forever, just like in the browser.
+myNoise machines are interactive soundscapes built from a set of short audio samples, one
+per frequency band, mixed by the website. Most bands come as two takes that fade in and out,
+which the website restarts on a schedule with the second take half a cycle behind the first,
+so together they hold a steady sound; a few bands are a single seamless loop. This provider
+recreates that model server-side: the layer files are fetched from the myNoise CDN and
+scheduled, looped and mixed on the fly by ffmpeg, so a machine plays forever, just like in
+the browser.
 
 ## What it offers
 
@@ -40,7 +43,7 @@ Please [support myNoise and donate](https://mynoise.net/donate.php) if you have 
 |---|---|
 | Patron email | The donation email myNoise accepted, shown here for reference. Re-running the provider setup changes it (and the optional account password) and retries the verification. |
 | Master gain (dB) | Extra gain applied to the final mix of every machine (start with -6 if machines play too loud). |
-| Use alternate sample takes | myNoise ships two takes of every layer and the website picks one at random; enable to always use the B-variant. |
+| Use alternate sample takes | Most layers play both takes, overlapped as on the website. For the few layers that are a single seamless loop, enable to loop the B take. |
 | Refresh machine catalog | Re-download the list of machines from mynoise.net (normally refreshed every 30 days); also retries the patron login, so corrected credentials take effect here. |
 
 ## How it works

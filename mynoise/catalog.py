@@ -52,6 +52,13 @@ class MachineLayer:
     url_b: str
     # relative default volume level (0..1) for this band, if known
     default_level: float = 0.5
+    # the website's CFG.stretch: a take that fades in and out restarts every
+    # stretch x its length, the B take half a cycle after A, so the two add up to
+    # a steady band. 0 marks a seamless take that simply loops.
+    stretch: float = 0.0
+    # seconds between two starts of the same take once staged (both takes are
+    # then padded to this length); 0 loops a single take back to back
+    period: float = 0.0
 
 
 @dataclass
@@ -347,6 +354,7 @@ async def fetch_machine_details(mass: MusicAssistant, machine: Machine) -> Machi
     if cfg.get("mediaTitle"):
         machine.name = cfg["mediaTitle"]
     levels = cfg.get("defaultCurve") or []
+    stretches = cfg.get("stretch") or []
     # the CFG layer urls are extension-less: the website appends .mp3/.ogg
     # client-side (live machines use .wav)
     ext = ".wav" if cfg.get("live") else AUDIO_EXTENSION
@@ -355,11 +363,13 @@ async def fetch_machine_details(mass: MusicAssistant, machine: Machine) -> Machi
         src_b_list = cfg.get("srcB") or []
         src_b = src_b_list[index] if index < len(src_b_list) else src_a
         level = levels[index] if index < len(levels) else 0.5
+        stretch = stretches[index] if index < len(stretches) else 0
         layers.append(
             MachineLayer(
                 url_a=_absolute(src_a, ext),
                 url_b=_absolute(src_b, ext),
                 default_level=float(level),
+                stretch=float(stretch),
             )
         )
     machine.layers = layers

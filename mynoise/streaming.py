@@ -58,8 +58,8 @@ def build_ffmpeg_args(
     :param machine: the machine to stream.
     :param layer_gains: linear gain (0..1) per layer.
     :param master_gain_db: extra gain applied to the final mix.
-    :param use_variant_b: use the B-variant files (the alternate takes myNoise
-        uses to randomize playback) instead of the A-variants.
+    :param use_variant_b: loop the B take instead of the A take of the layers
+        that have no period (scheduled layers always play both takes).
     """
     args: list[str] = [
         "ffmpeg",
@@ -70,19 +70,15 @@ def build_ffmpeg_args(
     for index, layer in enumerate(machine.layers):
         if layer_gains[index] <= 0:
             continue
-        url = layer.url_b if use_variant_b else layer.url_a
-        # -stream_loop -1 loops the (seamless) file forever
-        args += ["-stream_loop", "-1"]
-        if urlparse(url).scheme.startswith("http"):
-            # -re paces remote sources to realtime so we don't buffer the whole
-            # internet. Local cached files must NOT be paced: -re drifts below
-            # 1x (decode/mix overhead is not subtracted from its sleep budget
-            # and the clock re-anchors every loop pass), which slowly drains
-            # the player's rolling buffer and causes growing playback gaps.
-            # Unpaced local files are instead paced by the downstream
-            # backpressure of the radio buffer.
-            args += ["-re"]
-        args += ["-i", url]
+        # a scheduled layer plays both takes (padded to one period), a seamless one
+        # the selected take
+        urls = (
+            [layer.url_a, layer.url_b]
+            if layer.period > 0
+            else [layer.url_b if use_variant_b else layer.url_a]
+        )
+        for url in urls:
+            args += _looped_input_args(url)
     if not any(gain > 0 for gain in layer_gains):
         msg = f"No active layers to mix for {machine.name}"
         raise AudioError(msg)
@@ -90,13 +86,22 @@ def build_ffmpeg_args(
     filter_parts: list[str] = []
     mix_labels: list[str] = []
     input_index = 0
-    for index, _layer in enumerate(machine.layers):
+    for index, layer in enumerate(machine.layers):
         gain = layer_gains[index]
         if gain <= 0:
             continue
         filter_parts.append(f"[{input_index}:a]volume={gain:.3f}[a{index}]")
         mix_labels.append(f"[a{index}]")
         input_index += 1
+        if layer.period > 0:
+            # the B take starts half a period after A, as on the website: each take
+            # fades in and out, and the two overlap into a steady band
+            delay_ms = round(layer.period / 2 * 1000)
+            filter_parts.append(
+                f"[{input_index}:a]volume={gain:.3f},adelay={delay_ms}:all=1[b{index}]"
+            )
+            mix_labels.append(f"[b{index}]")
+            input_index += 1
     active = len(mix_labels)
     if active == 1:
         # single layer: no mixing needed, just normalize the label
@@ -122,6 +127,22 @@ def build_ffmpeg_args(
         "-",
     ]
     return args
+
+
+def _looped_input_args(url: str) -> list[str]:
+    """Return the ffmpeg input args that loop one layer file forever."""
+    # -stream_loop -1 loops the (seamless or padded) file forever
+    args = ["-stream_loop", "-1"]
+    if urlparse(url).scheme.startswith("http"):
+        # -re paces remote sources to realtime so we don't buffer the whole
+        # internet. Local cached files must NOT be paced: -re drifts below
+        # 1x (decode/mix overhead is not subtracted from its sleep budget
+        # and the clock re-anchors every loop pass), which slowly drains
+        # the player's rolling buffer and causes growing playback gaps.
+        # Unpaced local files are instead paced by the downstream
+        # backpressure of the radio buffer.
+        args += ["-re"]
+    return [*args, "-i", url]
 
 
 async def stream_machine(
@@ -155,6 +176,21 @@ async def stream_machine(
         if logger:
             logger.warning("myNoise stream for %s ended unexpectedly, retrying", machine.name)
         await asyncio.sleep(1)
+
+
+def schedule_period(duration_a: float, duration_b: float, stretch: float) -> float:
+    """
+    Return the seconds between two starts of a scheduled take, as the website computes them.
+
+    The website rounds each take's length to 1/8 s, averages A and B and scales the
+    result by the layer's stretch.
+
+    :param duration_a: Length of the A take in seconds.
+    :param duration_b: Length of the B take in seconds.
+    :param stretch: The layer's CFG stretch.
+    """
+    rounded = (round(duration_a * 8) / 8 + round(duration_b * 8) / 8) / 2
+    return rounded * stretch
 
 
 def resolve_layer_gains(
