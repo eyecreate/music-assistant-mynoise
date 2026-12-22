@@ -70,14 +70,17 @@ from music_assistant_models.unique_list import UniqueList
 from music_assistant.models.music_provider import MusicProvider
 
 from .catalog import (
+    Catalog,
     Machine,
     MachineLayer,
     fetch_catalog,
     fetch_machine_details,
+    parse_levels_link,
     patron_login,
 )
 from .constants import (
     AUDIO_EXTENSION,
+    CONF_CUSTOM_LEVELS,
     CONF_MASTER_GAIN_DB,
     CONF_PATRON_EMAIL,
     CONF_PATRON_PASSWORD,
@@ -144,6 +147,14 @@ class MyNoiseProvider(MusicProvider):
                 type=ConfigEntryType.ACTION,
                 required=False,
                 action="refresh_catalog",
+            ),
+            ConfigEntry(
+                key=CONF_CUSTOM_LEVELS,
+                type=ConfigEntryType.STRING,
+                # free text, no options: a populated options list would render as a select
+                multi_value=True,
+                default_value=[],
+                required=False,
             ),
             ConfigEntry(
                 key=CONF_MASTER_GAIN_DB,
@@ -276,7 +287,8 @@ class MyNoiseProvider(MusicProvider):
 
         master_gain_db = float(self.get_config_value(CONF_MASTER_GAIN_DB, 0.0) or 0.0)
         use_variant_b = bool(self.get_config_value(CONF_USE_VARIANT_B, default=False))
-        layer_gains = resolve_layer_gains(machine)
+        levels = self._custom_levels(catalog).get(machine.generator_path.lower())
+        layer_gains = resolve_layer_gains(machine, levels=levels)
 
         return StreamDetails(
             provider=self.instance_id,
@@ -302,6 +314,37 @@ class MyNoiseProvider(MusicProvider):
                 "use_variant_b": use_variant_b,
             },
         )
+
+    def _custom_levels(self, catalog: Catalog) -> dict[str, list[float]]:
+        """
+        Return the slider levels set in the options, by generator path.
+
+        A link that carries no levels, or points at a page no machine of the
+        catalog uses, is logged and skipped, so one bad entry does not keep the
+        other machines from playing their own mix.
+
+        :param catalog: The machine catalog the links are matched against.
+        """
+        known_paths = {machine.generator_path.lower() for machine in catalog.machines.values()}
+        value: object = self.get_config_value(CONF_CUSTOM_LEVELS, default=[])
+        links: list[object] = value if isinstance(value, list) else [value] if value else []
+        custom: dict[str, list[float]] = {}
+        for link in links:
+            parsed = parse_levels_link(str(link))
+            if parsed is None:
+                self.logger.warning(
+                    "Ignoring custom levels %s: not a myNoise generator link with slider levels",
+                    link,
+                )
+                continue
+            path, levels = parsed
+            if path not in known_paths:
+                self.logger.warning(
+                    "Ignoring custom levels %s: no myNoise machine uses that page", link
+                )
+                continue
+            custom[path] = levels
+        return custom
 
     async def get_audio_stream(
         self, streamdetails: StreamDetails, seek_position: int = 0

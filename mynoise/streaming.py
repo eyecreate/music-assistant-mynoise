@@ -161,6 +161,7 @@ def resolve_layer_gains(
     machine: Machine,
     band_offset_db: float = 0.0,
     overrides: dict[int, float] | None = None,
+    levels: list[float] | None = None,
 ) -> list[float]:
     """
     Determine per-layer linear gains for playback of the given machine.
@@ -168,13 +169,21 @@ def resolve_layer_gains(
     The machine's default curve (0..1, where 0.5 is the website's unity
     position) is converted to a linear gain, optionally offset by a uniform
     dB amount and/or per-band overrides (e.g. to mute a band).
+
+    :param machine: The machine to play.
+    :param band_offset_db: Gain offset applied to every band.
+    :param overrides: Linear gain per band index, replacing the computed gain.
+    :param levels: Slider levels (0..1) used instead of the default curve, e.g.
+        from a myNoise link; bands past the end of the list keep their default.
     """
     overrides = overrides or {}
+    levels = levels or []
     gains: list[float] = []
     for index, layer in enumerate(machine.layers):
         if index in overrides:
             gains.append(overrides[index])
             continue
-        base = layer.default_level / 0.5
+        level = levels[index] if index < len(levels) else layer.default_level
+        base = level / 0.5
         gains.append(base * (10 ** (band_offset_db / 20)))
     return gains

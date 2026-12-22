@@ -13,6 +13,10 @@
       "label": "Patron password",
       "description": "Optional: a myNoise account can have a password next to its email address. Enter it when your account has one: an account with a password is not accepted without it. The password is never shown again; leaving this empty while setting up again keeps the password on file."
     },
+    "custom_levels": {
+      "label": "Custom slider levels",
+      "description": "Play a machine with your own slider settings instead of its default mix. Set the sliders on mynoise.net, click Save to URL under Save & Share, then paste the address your browser shows (it holds ?l= and the slider levels). One link per machine."
+    },
     "master_gain_db": {
       "label": "Master gain (dB)",
       "description": "Extra gain applied to the final mix of every machine. Use this if machines play too loud/quiet (start with -6)."

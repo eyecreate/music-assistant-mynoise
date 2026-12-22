@@ -12,8 +12,9 @@ the fly by ffmpeg, so a machine plays forever, just like in the browser.
 
 - **Browse** the myNoise catalog by category and **search** it by name; every machine plays as
   a radio item that never ends.
-- The band mix of each machine is played as designed by its author; the loudness of the whole
-  mix can be adjusted in the settings.
+- The band mix of each machine is played as designed by its author, or with your own slider
+  levels copied from a myNoise link; the loudness of the whole mix can be adjusted in the
+  settings.
 - The catalog and each machine's layer files are cached, so browsing works offline after the
   first load and playback does not hammer the site.
 
@@ -39,6 +40,7 @@ Please [support myNoise and donate](https://mynoise.net/donate.php) if you have 
 | Setting | What it does |
 |---|---|
 | Patron email | The donation email myNoise accepted, shown here for reference. Re-running the provider setup changes it (and the optional account password) and retries the verification. |
+| Custom slider levels | myNoise generator links with your slider settings, one per machine: set the sliders on mynoise.net, click **Save to URL** under Save & Share and copy the address (it holds `?l=` and the levels). That machine then plays with those levels instead of its default mix. |
 | Master gain (dB) | Extra gain applied to the final mix of every machine (start with -6 if machines play too loud). |
 | Use alternate sample takes | myNoise ships two takes of every layer and the website picks one at random; enable to always use the B-variant. |
 | Refresh machine catalog | Re-download the list of machines from mynoise.net (normally refreshed every 30 days); also retries the patron login, so corrected credentials take effect here. |

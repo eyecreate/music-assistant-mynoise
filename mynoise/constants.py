@@ -23,6 +23,7 @@ CONF_PATRON_EMAIL: Final[str] = "patron_email"
 CONF_PATRON_PASSWORD: Final[str] = "patron_password"  # noqa: S105 - a config key, not a secret
 CONF_MASTER_GAIN_DB: Final[str] = "master_gain_db"
 CONF_USE_VARIANT_B: Final[str] = "use_variant_b"
+CONF_CUSTOM_LEVELS: Final[str] = "custom_levels"
 
 # cache categories
 CACHE_CATEGORY_CATALOG: Final[int] = 1

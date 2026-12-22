@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from html import unescape
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import aiohttp
 from music_assistant_models.errors import MediaNotFoundError
@@ -113,6 +113,31 @@ def parse_cfg_blob(html: str) -> dict[str, Any] | None:
     except json.JSONDecodeError:
         return None
     return cfg
+
+
+def parse_levels_link(link: str) -> tuple[str, list[float]] | None:
+    """
+    Parse a myNoise generator link that carries slider levels.
+
+    The website keeps the slider positions in the `l` query parameter of the
+    generator page address (and of its share links): two digits per slider,
+    00-99, read as a level of value / 100 on the same scale as the machine's
+    default curve.
+
+    :param link: A generator page address, e.g.
+        https://mynoise.net/NoiseMachines/thunderNoiseGenerator.php?l=40353025...
+    :return: The generator path (lowercase) and the levels, or None when the
+        link has no generator path or no slider levels.
+    """
+    parsed = urlparse(link.strip())
+    path = parsed.path.lower()
+    if not path.startswith("/noisemachines/") or path.endswith("/custom.php"):
+        return None
+    digits = re.sub(r"\D", "", parse_qs(parsed.query).get("l", [""])[0])
+    if len(digits) < 2 or len(digits) % 2:
+        return None
+    levels = [int(digits[i : i + 2]) / 100 for i in range(0, len(digits), 2)]
+    return path, levels
 
 
 def parse_index_page(
